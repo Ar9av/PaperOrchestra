@@ -59,3 +59,14 @@ Phase 2, and the gate.
   passages of the source into the workspace.
 - Refinement and audit must never game the evaluator or invent evidence.
   Unsupported claims get softened or removed; support is never fabricated.
+
+## Offline fallback and non-paper sources
+
+If the source host is unreachable (a 403 from arXiv or Semantic Scholar in a sandbox is common), try in order:
+1. the publisher or proceedings page, 2. a web search that returns the title, authors and year from two
+independent hosts, 3. mark the entry `cannot_verify`. Never fill in a locator you did not see.
+
+For vendor posts, documentation and other non-paper sources, add to the bib entry
+`note = {source-type: vendor-post; verified-by: web-search; accessed: YYYY-MM-DD}`. Judge such a source only on
+what the page text you actually read says; if only a snippet was visible, say so in the audit entry and use
+`partially_supported` at most.
