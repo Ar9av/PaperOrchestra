@@ -58,6 +58,19 @@ Schemas: `references/schemas.md`. Citation-audit procedure: `references/citation
 
 Set `A=workspace/claim_audit` and `S=skills/claim-evidence-audit/scripts`.
 
+### Phase 0 - Evidence checks (before extracting claims)
+
+```bash
+python $S/log_provenance.py --log workspace/inputs/experimental_log.md --root <data root>   # pin: --pin <file>
+python $S/metric_sanity.py  --log workspace/inputs/experimental_log.md --paper workspace/final/paper.tex
+```
+
+`log_provenance.py` verifies that `<!-- src: path sha256:... -->` tags point at existing, unchanged files and lists
+numbers in untagged sections. `metric_sanity.py` warns on small n without an interval, degenerate label balance
+and a missing trivial baseline. If a headline claim rests on one source, add a fresh check
+(`references/fresh-check.md`). Do not add numbers to the log only to pass Phase 2; derive them in a
+`## Derived` section with the arithmetic shown.
+
 ### Phase 1 - Extract and review claims
 
 ```bash
@@ -124,6 +137,9 @@ python $S/audit_report.py --map $A/claim_evidence_map.json \
     --numeric $A/numeric_report.json [--audit $A/citation_audit.json] --out $A/audit_report.md
 ```
 
+Finally, if the paper was built from private logs: `python $S/redaction_scan.py workspace/final/paper.tex` must
+report 0 findings (or each finding must be an intended public string; use `--allow`).
+
 `coverage_gate.py` exits 1 below the threshold (default 80%; `--count-partial`,
 `--max-unmapped N` available). If it fails, repeat Phase 3. If it still fails
 after two rounds, stop and report the remaining claims to the user rather than
@@ -138,6 +154,9 @@ Step 6 compile.
 | `validate_schema.py` | valid | schema violations | file unreadable |
 | `numeric_consistency.py` | all numbers in log | numbers not in log | input error |
 | `coverage_gate.py` | coverage >= threshold | below threshold | input error |
+| `log_provenance.py` | sources verified | missing/changed source (`--strict`: also untagged) | input error |
+| `metric_sanity.py` | no warnings | warnings | input error |
+| `redaction_scan.py` | clean | findings | input error |
 
 ## Tests
 
