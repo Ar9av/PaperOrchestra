@@ -36,6 +36,12 @@ The workspace MUST contain:
 `scripts/init_workspace.py` will scaffold this layout. `scripts/validate_inputs.py`
 will check it before the pipeline runs.
 
+## Profiles
+
+Default is a full conference paper. For short internal reports or evaluation/negative-result reports, see
+`references/profiles.md` (`short-report`, `audit-report`): it lists which steps may be skipped, the floor that
+may not, and the `\jscore{}` convention for author-judgement scores.
+
 ## Pipeline (read `references/pipeline.md` for the full diagram)
 
 ```
