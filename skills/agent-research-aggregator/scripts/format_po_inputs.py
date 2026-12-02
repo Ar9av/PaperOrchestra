@@ -197,6 +197,8 @@ def build_experimental_log_md(s: dict) -> str:
             lines.append(f"### {title}")
             if confidence in ("low", "medium"):
                 lines.append(f"_[Data confidence: {confidence}]_")
+            if table.get("evidence_source") == "summary":
+                lines.append("_[UNVERIFIED: taken from a summary or recap, re-check against a source file]_")
             lines.append("")
 
             if headers and rows:

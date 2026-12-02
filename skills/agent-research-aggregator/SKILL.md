@@ -328,8 +328,9 @@ Tell the user exactly which two files are still needed, then offer to run
 
 1. **Never write to agent cache directories.** This skill is read-only on `.claude/`, `.cursor/`, `.antigravity/`, `.openclaw/`.
 2. **Never include personal information** (emails, names, credentials, API keys) in generated `idea.md` or `experimental_log.md`. The extraction prompt instructs the LLM to strip PII; double-check before handoff.
-3. **Never fabricate results.** If a metric appears in only one log with low confidence, mark it `[UNVERIFIED]` in the table rather than silently including it.
-4. **Never proceed past Phase 1 without user confirmation** of the discovered file list if the scan found > 50 files.
+3. **Summaries are not evidence.** Numbers that appear only in a compaction summary ("This session is being continued...") or an agent's wrap-up recap get `"evidence_source": "summary"` and `confidence: low`; `extract_experiments.py` rejects anything higher. Re-verify against a result file, then change the source to `file`.
+4. **Never fabricate results.** If a metric appears in only one log with low confidence, mark it `[UNVERIFIED]` in the table rather than silently including it.
+5. **Never proceed past Phase 1 without user confirmation** of the discovered file list if the scan found > 50 files.
 
 ---
 

@@ -40,6 +40,7 @@ EXPERIMENT_REQUIRED = {"experiment_id", "confidence"}
 EXPERIMENT_ONE_OF = {"hypothesis", "method", "results", "research_question"}
 
 VALID_CONFIDENCE = {"high", "medium", "low"}
+VALID_EVIDENCE_SOURCE = {"file", "tool_output", "summary"}  # optional; "summary" = compaction summary / recap
 
 
 # ---------------------------------------------------------------------------
@@ -136,6 +137,13 @@ def validate_experiments(out_path: str) -> bool:
         conf = exp.get("confidence", "")
         if conf not in VALID_CONFIDENCE:
             errors.append(f"{label}: 'confidence' must be one of {VALID_CONFIDENCE}, got '{conf}'")
+
+        # Numbers taken from a compaction summary or recap are unverified: must be low confidence
+        src = exp.get("evidence_source")
+        if src is not None and src not in VALID_EVIDENCE_SOURCE:
+            errors.append(f"{label}: 'evidence_source' must be one of {VALID_EVIDENCE_SOURCE}, got '{src}'")
+        if src == "summary" and conf != "low":
+            errors.append(f"{label}: evidence_source 'summary' requires confidence 'low' until re-verified against a file")
 
         # Results tables shape
         results = exp.get("results", {})
