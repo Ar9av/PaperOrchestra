@@ -12,6 +12,7 @@ Matching rules (see claimlib.numbers_match):
     (log 87.43 matches paper 87.4 and 87; log 87.4 does NOT match paper 87.43)
   - percent and fraction forms reconcile (paper 87.4% ~ log 0.874, and back)
   - --abs-tol / --rel-tol widen the window if you accept additional slack
+  - \\jscore{x} arguments (author judgement scores) are skipped
   - plain integers <= --min-int (default 10) are ignored as counts/indices
 
 A number that is derived (a ratio, a delta, a mean of logged values) is
@@ -47,6 +48,8 @@ def check(tex: str, log_text: str, min_int=cl.TRIVIAL_INT_MAX, abs_tol=0.0, rel_
                                      "\\setlength", "\\hspace", "\\vspace",
                                      "\\renewcommand", "\\newcommand")):
             continue
+        # author-judgement scores (\\jscore{0.55}) are opinions, not measured values
+        text = re.sub(r"\\jscore\{[^}]*\}", " ", text)
         # drop tabular column specs and graphics options
         text = re.sub(r"\\begin\{(?:tabular|tabularx|longtable)\*?\}(?:\{[^}]*\})+", " ", text)
         text = re.sub(r"\\(?:begin|end)\{[^}]*\}", " ", text)
