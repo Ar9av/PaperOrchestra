@@ -78,7 +78,7 @@ RULES:
 Input context to provide:
 - `outline.json` (full)
 - `citation_pool.json` (paper titles + bibtex_keys only — no full abstracts needed)
-- `cross_verification_report.json` (only the `low` and `conflict` tier entries)
+- `cross_verification_report.json` (only the `flagged` entries: `low`, `conflict` and retracted)
 
 ## Validation
 
@@ -104,7 +104,7 @@ Report the summary to the user before starting Step 4.
 ## When to skip
 
 - Step 3 failed or produced an empty citation pool → skip, use `outline.json`
-- `cross_verification_report.json` shows zero `low`/`conflict` entries AND
+- `cross_verification_report.json` shows zero `flagged` entries (`low`, `conflict` or retracted) AND
   all section_plan citation hints are already present in `citation_pool.json`
   → skip (nothing to reconcile), use `outline.json`
 - Host does not support a 4th parallel call at this stage → skip, use `outline.json`

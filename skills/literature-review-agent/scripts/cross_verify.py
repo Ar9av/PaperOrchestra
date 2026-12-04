@@ -21,6 +21,11 @@ Confidence tiers written onto each paper's `cross_verification` field:
     low       NOT found in Crossref or OpenAlex — phantom/hallucination risk
     conflict  a DOI present in the pool disagrees with the external index's DOI
 
+Retraction is reported separately from confidence, because a retracted paper is
+usually well corroborated. `retracted` is true when a confidently matched record
+has OpenAlex's is_retracted flag or a retraction/withdrawal/removal notice in
+Crossref. Retracted papers are always flagged.
+
 Network etiquette: queries are throttled (--sleep, default 1.0s between papers)
 and identify via a polite-pool email if PAPER_ORCHESTRA_MAILTO (or the
 per-service CROSSREF_MAILTO / OPENALEX_MAILTO) is set. If an index is
@@ -36,7 +41,7 @@ Usage:
 
 Exit codes:
     0  every paper corroborated (all high/medium), no flags
-    1  one or more papers flagged low/conflict, OR an index was unavailable (WARN)
+    1  one or more papers flagged low/conflict/retracted, OR an index was unavailable (WARN)
     2  usage error / pool unreadable
 """
 import argparse
@@ -68,8 +73,16 @@ def _normalize(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
+def _strip_retraction_label(title: str) -> str:
+    """Indices rename retracted works to "RETRACTED: <title>"; drop the label so
+    the record still matches the title it was cited under."""
+    return re.sub(r"^\s*\[?(?:retracted|withdrawn)(?:\s+(?:article|paper))?(?:\]\s*:?|\s*:)\s*",
+                  "", title or "", flags=re.I)
+
+
 def title_ratio(a: str, b: str) -> int:
-    return _ratio(_normalize(a), _normalize(b))
+    return _ratio(_normalize(_strip_retraction_label(a)),
+                  _normalize(_strip_retraction_label(b)))
 
 
 def _bare_doi(doi: str | None) -> str:
@@ -167,7 +180,24 @@ def check_index(module, paper: dict, threshold: int, strong_threshold: int, limi
         "matched_year": result.get("year"),
         "matched_doi": ext_doi,
         "doi_state": doi_state,
+        "is_retracted": bool(result.get("is_retracted") or result.get("retraction_notices")),
+        "retraction_notices": result.get("retraction_notices") or [],
     }
+
+
+def retraction_notes(per_index: dict) -> list[str]:
+    """One note per index that reports the paper as retracted. Only confident
+    matches count, so a similarly titled paper cannot taint this one."""
+    notes = []
+    for name, r in per_index.items():
+        if not (r.get("strong") and r.get("is_retracted")):
+            continue
+        what = "; ".join(
+            " ".join(filter(None, [n["type"], n["date"], n["doi"] and f"(notice {n['doi']})"]))
+            for n in r["retraction_notices"]) or "marked as retracted"
+        hint = "" if r["via"] == "doi" else " — matched by title, confirm it is the same paper"
+        notes.append(f"RETRACTED per {name}: {what}{hint}")
+    return notes
 
 
 def classify(paper: dict, per_index: dict, year_tolerance: int) -> dict:
@@ -198,8 +228,12 @@ def classify(paper: dict, per_index: dict, year_tolerance: int) -> dict:
     else:
         confidence = "high"
 
+    retracted = retraction_notes(per_index)
+    notes.extend(retracted)
+
     return {
         "confidence": confidence,
+        "retracted": bool(retracted),
         "indices_found": found_in,
         "doi_conflict": doi_conflict,
         "year_conflict": year_conflict,
@@ -271,11 +305,12 @@ def main() -> int:
 
         verdict = classify(paper, per_index, args.year_tolerance)
         summary[verdict["confidence"]] += 1
-        if verdict["confidence"] in ("low", "conflict"):
+        if verdict["retracted"] or verdict["confidence"] in ("low", "conflict"):
             flagged.append({
                 "bibtex_key": paper.get("bibtex_key") or paper.get("key"),
                 "title": paper.get("title"),
                 "confidence": verdict["confidence"],
+                "retracted": verdict["retracted"],
                 "notes": verdict["notes"],
             })
         if args.inplace:
@@ -285,11 +320,13 @@ def main() -> int:
         if i < len(papers) - 1 and args.sleep > 0 and requested != list(disabled):
             time.sleep(args.sleep)
 
+    retracted_count = sum(f_["retracted"] for f_ in flagged)
     report = {
         "total_papers": len(papers),
         "indices_checked": [x for x in requested if x not in disabled],
         "indices_unavailable": sorted(disabled),
         "summary": summary,
+        "retracted_count": retracted_count,
         "flagged": flagged,
     }
 
@@ -305,15 +342,18 @@ def main() -> int:
     # Human-readable summary to stdout.
     print(f"Cross-index verification ({', '.join(report['indices_checked']) or 'none'}):")
     print(f"  {len(papers)} papers  |  high={summary['high']} "
-          f"medium={summary['medium']} low={summary['low']} conflict={summary['conflict']}")
+          f"medium={summary['medium']} low={summary['low']} conflict={summary['conflict']}  |  "
+          f"retracted={retracted_count}")
     print(f"  report → {out_path}")
     if flagged:
         print(f"\nWARN: {len(flagged)} citation(s) need review:")
         for f_ in flagged:
-            print(f"  [{f_['confidence'].upper()}] {f_['bibtex_key']}: {f_['title']}")
+            label = "RETRACTED" if f_["retracted"] else f_["confidence"].upper()
+            print(f"  [{label}] {f_['bibtex_key']}: {f_['title']}")
             for note in f_["notes"]:
                 print(f"      → {note}")
-        print("\nReview these before building refs.bib. Drop any you cannot corroborate.")
+        print("\nReview these before building refs.bib. Drop any you cannot corroborate, "
+              "and do not cite retracted work as evidence.")
 
     if disabled:
         print(f"\nNote: {', '.join(sorted(disabled))} unavailable this run — "

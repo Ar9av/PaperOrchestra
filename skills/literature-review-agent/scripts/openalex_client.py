@@ -20,7 +20,8 @@ Usage:
     python openalex_client.py --doi 10.5555/3295222.3295349
     python openalex_client.py --query "BERT pre-training" --raw
 
-Output (normalized): {"total": N, "data": [{title, year, doi, venue, authors}, ...]}
+Output (normalized): {"total": N, "data": [{title, year, doi, venue, authors,
+type, is_retracted}, ...]}
 
 Exit codes:
     0  at least one result returned
@@ -113,6 +114,7 @@ def _normalize_work(work: dict) -> dict:
         "venue": venue,
         "authors": authors,
         "type": work.get("type", ""),
+        "is_retracted": bool(work.get("is_retracted")),
     }
 
 

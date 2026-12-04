@@ -324,6 +324,10 @@ Review the `low` and `conflict` tiers in the report:
   "could not corroborate," not "fabricated." S2 already confirmed it exists.
 - `conflict` — pool DOI disagrees with the external DOI → likely wrong record.
 
+Also act on every entry with `"retracted": true`, whatever its tier (a retracted
+paper is usually `high`). Open the notice named in `notes` to confirm, then drop
+the paper from the pool. Keep it only if the text discusses the retraction itself.
+
 Drop only the entries you genuinely cannot corroborate, then re-run
 `dedupe_by_id.py` onward. If both indices are unreachable (offline), the script
 degrades gracefully and the pipeline continues on S2 verification alone.
@@ -508,6 +512,6 @@ If your host has no web search tool, switch to degraded mode:
 - `scripts/keenable_search.py` — optional Keenable Phase 1 backend (no key required; optional `KEENABLE_API_KEY` from env)
 - `scripts/crossref_client.py` — **NEW** Crossref title/DOI lookup for cross-index corroboration (no key; reads `CROSSREF_MAILTO` / `PAPER_ORCHESTRA_MAILTO`)
 - `scripts/openalex_client.py` — **NEW** OpenAlex title/DOI lookup for cross-index corroboration (no key; reads `OPENALEX_MAILTO` / `PAPER_ORCHESTRA_MAILTO`)
-- `scripts/cross_verify.py` — **NEW** cross-corroborate the S2-verified pool against Crossref + OpenAlex; flags hallucinated citations (WARN gate)
+- `scripts/cross_verify.py` — **NEW** cross-corroborate the S2-verified pool against Crossref + OpenAlex; flags hallucinated and retracted citations (WARN gate)
 - `skills/shared/research_brief_template.md` — **NEW** §2 schema; append after intro_relwork.tex is drafted
 - `skills/shared/section_rhetoric.md` — **NEW** Introduction logic chain + Related Work paragraph template

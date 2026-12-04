@@ -111,7 +111,8 @@ Implementation: `scripts/cross_verify.py` (+ `crossref_client.py`,
 `openalex_client.py`). It is a **WARN gate**: it annotates each pool paper with
 a `cross_verification` confidence tier (`high` / `medium` / `low` / `conflict`)
 and writes `cross_verification_report.json`, but never deletes citations — the
-host agent reviews the `low` and `conflict` tiers and decides.
+host agent reviews the `low` and `conflict` tiers and decides. It also sets
+`retracted: true` on papers that either index reports as retracted or withdrawn.
 
 Matching reuses the same Levenshtein title threshold as Rule 1 (`> 70`); a DOI
 present in the pool is looked up exactly first, falling back to title search.

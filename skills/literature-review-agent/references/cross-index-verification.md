@@ -69,6 +69,23 @@ Two thresholds keep the tiers honest:
 A DOI present in the pool is looked up exactly first; only on a miss does the
 script fall back to title search.
 
+## Retracted papers
+
+Retraction is a separate `retracted` boolean, not a confidence tier: a retracted
+paper exists, so it normally corroborates as `high`. It is set when either index
+reports it on a strong match (exact DOI, or title `>= --strong-threshold`):
+
+- **OpenAlex** — `is_retracted` on the work.
+- **Crossref** — a `retraction`, `withdrawal` or `removal` entry in `updated-by`,
+  which includes Retraction Watch data. Corrections, errata, partial retractions
+  and expressions of concern do not set the flag.
+
+Retracted papers always appear in the report's `flagged` list, with the notice
+type, date and DOI in `notes`, and are counted in `retracted_count`. Confirm
+against the notice, then drop the paper unless the text is about the retraction.
+`"retracted": false` means no reachable index reported one; check
+`indices_unavailable` before relying on it.
+
 ## This is a WARN gate, not a hard gate
 
 `cross_verify.py` mirrors `validate_consistency.py`: it exits non-zero (1) when

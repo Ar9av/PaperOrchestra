@@ -25,7 +25,10 @@ Usage:
     # raw Crossref JSON
     python crossref_client.py --query "BERT pre-training" --raw
 
-Output (normalized): {"total": N, "data": [{title, year, doi, venue, authors}, ...]}
+Output (normalized): {"total": N, "data": [{title, year, doi, venue, authors,
+type, retraction_notices}, ...]}. `retraction_notices` lists the retraction,
+withdrawal and removal entries of Crossref's `updated-by` (which includes
+Retraction Watch data); corrections and errata are left out.
 
 Exit codes:
     0  at least one result returned
@@ -45,7 +48,8 @@ CROSSREF_BASE = "https://api.crossref.org/works"
 DEFAULT_LIMIT = 5
 MAX_LIMIT = 20
 _RETRY_SLEEP = 5  # seconds to wait after a 429 before retrying
-SELECT_FIELDS = "DOI,title,author,published,published-print,published-online,issued,container-title,type"
+SELECT_FIELDS = "DOI,title,author,published,published-print,published-online,issued,container-title,type,updated-by"
+RETRACTION_TYPES = {"retraction", "withdrawal", "removal"}
 
 
 def _mailto() -> str:
@@ -98,6 +102,23 @@ def _year_from(work: dict) -> int | None:
     return None
 
 
+def _retraction_notices(work: dict) -> list[dict]:
+    """Keep the `updated-by` entries that withdraw the work."""
+    notices = []
+    for update in work.get("updated-by") or []:
+        kind = (update.get("type") or "").strip().lower()
+        if kind not in RETRACTION_TYPES:
+            continue
+        parts = ((update.get("updated") or {}).get("date-parts") or [[]])[0] or []
+        notices.append({
+            "type": kind,
+            "doi": (update.get("DOI") or "").lower().strip(),
+            "date": "-".join(f"{n:02d}" for n in parts if n),
+            "source": update.get("source") or "",
+        })
+    return notices
+
+
 def _normalize_work(work: dict) -> dict:
     titles = work.get("title") or []
     venues = work.get("container-title") or []
@@ -114,6 +135,7 @@ def _normalize_work(work: dict) -> dict:
         "venue": venues[0] if venues else "",
         "authors": authors,
         "type": work.get("type", ""),
+        "retraction_notices": _retraction_notices(work),
     }
 
 
