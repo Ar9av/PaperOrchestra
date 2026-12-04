@@ -108,6 +108,7 @@ revision broke the build, revert.
 # 1. apply revision → iter<N>/paper.tex
 # 2. compile
 cd workspace/refinement/iter<N>/ && latexmk -pdf -interaction=nonstopmode paper.tex
+# then run pdf_preflight.py (SKILL.md Step 0b); failures go into the next revision
 
 # 3. structural sanity
 python skills/section-writing-agent/scripts/latex_sanity.py paper.tex || REVERT

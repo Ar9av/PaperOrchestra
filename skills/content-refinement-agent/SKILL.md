@@ -48,6 +48,8 @@ for iter in 1..ITER_CAP (default 3):
 
     3. snapshot iter<N>/ with new_paper.tex, review.json
        latexmk -pdf new_paper.tex → iter<N>/paper.pdf
+       pdf_preflight.py → iter<N>/preflight.json
+       (failures join the weaknesses of iteration N+1)
 
     4. score(new_paper.tex) → curr_score
 
@@ -150,8 +152,28 @@ This creates `iter0/paper.tex`. Then compile to `iter0/paper.pdf`:
 
 
 ```bash
-cd workspace/refinement/iter0/ && latexmk -pdf -interaction=nonstopmode paper.tex
+(cd workspace/refinement/iter0/ && latexmk -pdf -interaction=nonstopmode paper.tex)
 ```
+
+**PDF preflight (after every compile, iter0 included):**
+
+```bash
+python skills/paper-orchestra/scripts/pdf_preflight.py \
+    --pdf        workspace/refinement/iter<N>/paper.pdf \
+    --guidelines workspace/inputs/conference_guidelines.md \
+    --json       workspace/refinement/iter<N>/preflight.json
+# exit 0 = pass; exit 1 = a check failed; exit 2 = PDF/log missing or stale
+```
+
+It measures main-body pages against the venue limit, undefined references and
+citations, and overfull hboxes. On exit 1, add every check with
+`"status": "FAIL"` to the `weaknesses` in the `reviewer_feedback` of the next
+revision call (Step 3), using its `summary`, `details` and `fix`. These are
+measurements, not opinions: the revision must address all of them. An overlong
+paper is fixed by condensing or moving secondary material to the appendix,
+never by changing margins, font size or spacing. On exit 2, fix the compile
+before scoring. Use the same `--page-limit` / `--end-heading` overrides here as
+in Step 6 of `paper-orchestra`.
 
 Score it (see Step 1 below) → `iter0/score.json`.
 
@@ -276,7 +298,8 @@ Prepend the Anti-Leakage Prompt. Inputs:
 - `experimental_log.md` — ground truth for numeric claims
 - `worklog.json` — history of previous changes
 - `citation_pool.json` — the allowed bibliography
-- `reviewer_feedback` — the JSON from Step 1
+- `reviewer_feedback` — the JSON from Step 1, with the failed checks from
+  `iter<N-1>/preflight.json` appended to `weaknesses`
 
 The prompt instructs the model to address weaknesses, integrate question
 answers, and emit two output blocks:
@@ -290,8 +313,10 @@ Save the revised LaTeX as `iter<N>/paper.tex`. Append the worklog JSON to
 ### 4. Compile and re-score
 
 ```bash
-cd workspace/refinement/iter<N>/ && latexmk -pdf -interaction=nonstopmode paper.tex
+(cd workspace/refinement/iter<N>/ && latexmk -pdf -interaction=nonstopmode paper.tex)
 ```
+
+Run the PDF preflight (Step 0b) on `iter<N>/paper.pdf`.
 
 Then re-run the simulated review on the new draft → updated `score.json`
 for the new iteration. (This is the "re-score after revision" call.)
@@ -360,11 +385,17 @@ Halt the loop when ANY of these is true:
 5. `score_delta.py` returned exit code 5 (HALT_TARGET_MET — reached the Accept
    band, overall ≥ 80; promote the current draft).
 
+**Exception — failed preflight.** Rules 3, 4 and 5 do not halt the loop while
+the current draft's `preflight.json` has `"passed": false`: run the next
+iteration with the failed checks as weaknesses. Rules 1 and 2 (iteration cap,
+REVERT) always halt.
+
 ### 7. Promote the best snapshot
 
 Identify the iteration with the highest accepted `overall_score` (this may
 be the latest accepted iteration, OR an earlier one if a later iteration
-was reverted). Copy:
+was reverted). Choose among iterations whose preflight passed; if none did,
+take the highest-scoring accepted one and report the failed checks. Copy:
 
 ```bash
 cp workspace/refinement/iter<best>/paper.tex workspace/final/paper.tex
@@ -376,6 +407,7 @@ Then in the final report, tell the user:
 - The final overall score and its decision band (Accept / Minor / Major / Reject)
 - The score trajectory with bands (e.g., "iter0 58.0 Major → iter1 67.3 Minor (accept) → iter2 81.0 Accept (halt: target met)")
 - Which iteration was promoted, and the halt reason (revert / plateau / target met / iter cap / DA critical)
+- The promoted iteration's preflight result, including any check still failing
 
 ## Critical safety constraints (App. F.1 page 50–51)
 
@@ -421,6 +453,7 @@ These rules prevent reward hacking and keep the refinement loop honest.
 - `scripts/reverse_outline.py` — **NEW** topic-sentence outline + structural paragraph flags
 - `scripts/apply_worklog.py` — append iteration entries to worklog.json
 - `scripts/snapshot.py` — copy paper.tex/paper.pdf into iter<N>/ for rollback
+- `skills/paper-orchestra/scripts/pdf_preflight.py` — **NEW** check each compiled PDF; failures feed the next revision
 - `scripts/update_critique_memory.py` — **NEW** build/update critique_memory.json from worklog + review (AutoSci-inspired reviewer memory)
 - `skills/shared/writing_quality_check.md` — full anti-AI-prose checklist (5 categories)
 - `skills/shared/ai_failure_modes.md` — full AI research failure modes gate (7 modes)

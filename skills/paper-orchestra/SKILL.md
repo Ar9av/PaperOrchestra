@@ -246,8 +246,30 @@ audit changes the paper, re-compile in Step 6.
 ### 6. Compile and finalize
 
 ```bash
-cd workspace/final && latexmk -pdf paper.tex
+(cd workspace/final && latexmk -pdf -interaction=nonstopmode paper.tex)
+
+python skills/paper-orchestra/scripts/pdf_preflight.py \
+    --pdf        workspace/final/paper.pdf \
+    --guidelines workspace/inputs/conference_guidelines.md \
+    --json       workspace/final/preflight.json
 ```
+
+`pdf_preflight.py` measures the finished PDF: main-body pages against the venue
+limit, undefined references and citations, and overfull hboxes.
+
+- **Exit 0** — continue. If `page-limit` is `SKIP`, the guidelines gave no
+  readable limit: rerun with `--page-limit N` if the venue has one. Check the
+  `limit from:` line; if it quotes the wrong sentence, pass `--page-limit` too.
+- **Exit 1** — fix before finalizing. Pass each failed check's `details` and
+  `fix` to the Refinement Agent prompt (`content-refinement-agent` Step 3) as
+  the only weaknesses to address, rerun the Step 4 gates, recompile and rerun
+  the preflight. After two attempts, stop and report what still fails; never
+  present the PDF as submission-ready.
+- **Exit 2** — the PDF or log is missing or stale. Fix the compile first. For a
+  PDF not built by LaTeX (`build_pdf.py`), pass `--no-log`.
+
+If the venue does not count a section that precedes the references (e.g. an
+ethics statement), add `--end-heading "Ethics Statement"`.
 
 Then write `workspace/provenance.json` capturing input file hashes, outline
 hash, refs hash, figure hashes, and final tex/pdf hashes (helper:
@@ -256,7 +278,8 @@ otherwise the host agent computes hashes inline).
 
 Report to the user: the path to `workspace/final/paper.pdf`, a brief summary of
 which sections were drafted, citation count, refinement iterations completed,
-and any gates that failed mid-pipeline.
+the preflight result (pages vs limit, anything failed or skipped), and any gates
+that failed mid-pipeline.
 
 ## Workspace layout
 
@@ -289,7 +312,8 @@ workspace/
 │   └── audit_report.md
 ├── final/                           # accepted snapshot + compiled PDF
 │   ├── paper.tex
-│   └── paper.pdf
+│   ├── paper.pdf
+│   └── preflight.json               # Step 6 PDF preflight report
 └── provenance.json                  # input/output hashes for reproducibility
 ```
 
@@ -323,6 +347,7 @@ Code, Cursor, Antigravity, Cline, Aider, OpenCode).
 - `scripts/validate_inputs.py` — verify (I, E, T, G) before running
 - `scripts/anti_leakage_check.py` — grep draft for leaked author names/emails/affils
 - `scripts/claim_evidence_gate.py` — **NEW** WARN gate: verify numeric claims in draft are grounded in experimental_log.md
+- `scripts/pdf_preflight.py` — **NEW** check the compiled PDF: body pages vs limit, undefined refs/citations, overfull hboxes
 - `scripts/diff_outlines.py` — **NEW** diff original vs reconciled outline; writes reconciliation_summary.md
 - `skills/claim-evidence-audit/SKILL.md` — **NEW** optional claim-level audit gate (after Step 5)
 - `skills/shared/research_brief_template.md` — **NEW** schema for workspace/research_brief.md (accumulated cross-agent context)

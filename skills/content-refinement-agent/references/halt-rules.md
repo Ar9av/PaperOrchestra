@@ -127,10 +127,16 @@ when ANY of these is true:
    typically improve by <1 point. Without early-stop, the loop runs 3 full
    LLM calls even when iterations 2 and 3 contribute near-zero value.
 
+**Failed preflight.** Conditions 3, 4 and 5 do not halt the loop while the
+current draft's `preflight.json` has `"passed": false`; the failed checks are the
+next iteration's weaknesses. The iteration cap, REVERT and a standing DA CRITICAL
+always halt or roll back as described above.
+
 ## Promoting the best snapshot
 
 After halt, identify the iteration with the highest `accepted` overall
-score:
+score, preferring iterations whose PDF preflight passed (if none did, promote
+the highest-scoring one and report the failed checks):
 
 ```python
 accepted_iters = [it for it in worklog.iterations if it.decision.startswith("ACCEPT")]
