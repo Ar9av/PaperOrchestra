@@ -156,7 +156,7 @@ class TestCrossVerify(unittest.TestCase):
         _, _, annotated, _ = self.run_verify(
             crossref_work(other, "10.1/other", [update("retraction")]),
             openalex_work(other, "10.1/other", retracted=True), with_doi=False)
-        self.assertFalse(annotated["per_index"]["crossref"]["strong"])
+        self.assertFalse(annotated["per_index"]["crossref"]["found"])
         self.assertFalse(annotated["retracted"])
 
     def test_label_is_stripped_only_as_a_label(self):

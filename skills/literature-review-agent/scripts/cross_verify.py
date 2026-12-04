@@ -18,8 +18,13 @@ The host agent reviews flagged citations and decides whether to drop them.
 Confidence tiers written onto each paper's `cross_verification` field:
     high      corroborated by >=1 external index, no metadata conflicts
     medium    corroborated, but publication year disagrees beyond tolerance
-    low       NOT found in Crossref or OpenAlex — phantom/hallucination risk
+    low       NOT found in any index — phantom/hallucination risk
     conflict  a DOI present in the pool disagrees with the external index's DOI
+
+"Corroborated" needs a real match: the pool DOI resolves to a fitting title, or a
+title search hit reaches --strong-threshold. A DOI an index does not have falls
+through to the title search. arXiv papers found in neither index are confirmed
+live in Semantic Scholar by arXiv id and title.
 
 Retraction is reported separately from confidence, because a retracted paper is
 usually well corroborated. `retracted` is true when a confidently matched record
@@ -54,6 +59,10 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import crossref_client  # noqa: E402
 import openalex_client  # noqa: E402
+import s2_search  # noqa: E402
+
+ARXIV_DOI = "10.48550/arxiv."
+S2 = "semanticscholar"
 
 try:
     import Levenshtein  # noqa: E402
@@ -96,14 +105,31 @@ def _bare_doi(doi: str | None) -> str:
 
 
 def pool_doi(paper: dict) -> str:
-    """Extract a DOI from a pool record, tolerating several shapes."""
+    """Extract a DOI from a pool record, tolerating several shapes. An arXiv paper
+    without one gets its arXiv DOI, which OpenAlex can look up exactly."""
     ext = paper.get("externalIds") or {}
     for k in ("DOI", "doi", "Doi"):
         if ext.get(k):
             return _bare_doi(ext[k])
     if paper.get("doi"):
         return _bare_doi(paper["doi"])
-    return ""
+    arxiv = _listed_arxiv_id(paper)
+    return ARXIV_DOI + arxiv if arxiv else ""
+
+
+def _listed_arxiv_id(paper: dict) -> str:
+    ext = paper.get("externalIds") or {}
+    raw = str(ext.get("ArXiv") or ext.get("arXiv") or ext.get("arxiv") or "").strip().lower()
+    return re.sub(r"^arxiv:|v\d+$", "", raw)
+
+
+def arxiv_id(paper: dict) -> str:
+    """arXiv id without version, from externalIds or an arXiv DOI."""
+    listed = _listed_arxiv_id(paper)
+    if listed:
+        return listed
+    doi = pool_doi(paper)
+    return re.sub(r"v\d+$", "", doi[len(ARXIV_DOI):]) if doi.startswith(ARXIV_DOI) else ""
 
 
 def best_match(title: str, hits: list[dict]) -> dict | None:
@@ -129,17 +155,27 @@ def _safe(fn, *args):
         return None
 
 
+def _fits_cited_title(cited: str, indexed: str, threshold: int) -> bool:
+    """Is the record behind an exact identifier the paper that was cited? Lenient,
+    because indices often store the title without its subtitle."""
+    if title_ratio(cited, indexed) > threshold:
+        return True
+    a, b = (_strip_retraction_label(t) for t in (cited, indexed))
+    main_a, main_b = (_normalize(t.split(":")[0]) for t in (a, b))
+    return bool(main_a) and main_a == main_b and (":" in a) != (":" in b)
+
+
 def check_index(module, paper: dict, threshold: int, strong_threshold: int, limit: int) -> dict:
     """Look one paper up in a single external index. Returns a per-index dict,
     or {"available": False} if the index could not be reached.
 
-    Two match strengths are recorded:
-      found  — title_ratio > threshold (lenient): "something like this exists"
-      strong — title_ratio >= strong_threshold, or an exact DOI hit: "this is
-               confidently the same paper". Only `strong` matches are trusted
-               for year/DOI conflict downgrades, so a noisy near-title hit
-               (e.g. a different paper with a similar name) cannot pollute the
-               metadata-conflict checks.
+    `found` means "this index has this paper", established in one of two ways:
+      via doi    the pool DOI resolves and its title fits the cited one
+      via title  title_ratio >= strong_threshold. Title search always returns the
+                 nearest papers it has, and invented titles routinely score 70-88
+                 against real ones, so a lenient match proves nothing here.
+    A DOI the index does not have, or that belongs to another paper, falls
+    through to the title search.
     """
     title = paper.get("title", "")
     doi = pool_doi(paper)
@@ -150,7 +186,7 @@ def check_index(module, paper: dict, threshold: int, strong_threshold: int, limi
         r = _safe(module.lookup_doi, doi)
         if r is None:
             return {"available": False}
-        if r["data"]:
+        if r["data"] and _fits_cited_title(title, r["data"][0].get("title", ""), threshold):
             result = r["data"][0]
             result["title_ratio"] = title_ratio(title, result.get("title", ""))
             via = "doi"
@@ -161,19 +197,21 @@ def check_index(module, paper: dict, threshold: int, strong_threshold: int, limi
         result = best_match(title, r["data"])
 
     if result is None:
-        return {"available": True, "found": False, "strong": False}
+        return {"available": True, "found": False}
 
-    tr = result.get("title_ratio", 0)
-    found = tr > threshold or via == "doi"
-    strong = tr >= strong_threshold or via == "doi"
+    tr = result["title_ratio"]
     ext_doi = _bare_doi(result.get("doi"))
     doi_state = "n/a"
     if doi and ext_doi:
-        doi_state = "agree" if doi == ext_doi else "conflict"
+        if doi == ext_doi:
+            doi_state = "agree"
+        elif doi.startswith(ARXIV_DOI) != ext_doi.startswith(ARXIV_DOI):
+            doi_state = "preprint"  # arXiv and published versions have different DOIs
+        else:
+            doi_state = "conflict"
     return {
         "available": True,
-        "found": bool(found),
-        "strong": bool(strong),
+        "found": via == "doi" or tr >= strong_threshold,
         "via": via,
         "matched_title": result.get("title", ""),
         "title_ratio": tr,
@@ -185,12 +223,29 @@ def check_index(module, paper: dict, threshold: int, strong_threshold: int, limi
     }
 
 
+def check_semantic_scholar(paper: dict, threshold: int, limit: int) -> dict:
+    """Confirm an arXiv paper live in Semantic Scholar: the arXiv id and the title
+    must both match. A paperId stored in the pool is not evidence by itself."""
+    title = paper.get("title", "")
+    resp = _safe(s2_search.search, title, limit, "title,year,externalIds")
+    if resp is None:
+        return {"available": False}
+    for hit in resp.get("data") or []:
+        if (arxiv_id(hit) == arxiv_id(paper)
+                and _fits_cited_title(title, hit.get("title") or "", threshold)):
+            return {"available": True, "found": True, "via": "arxiv",
+                    "matched_title": hit["title"],
+                    "title_ratio": title_ratio(title, hit["title"]),
+                    "matched_year": hit.get("year")}
+    return {"available": True, "found": False}
+
+
 def retraction_notes(per_index: dict) -> list[str]:
-    """One note per index that reports the paper as retracted. Only confident
-    matches count, so a similarly titled paper cannot taint this one."""
+    """One note per index that reports the paper as retracted. Only real matches
+    count, so a similarly titled paper cannot taint this one."""
     notes = []
     for name, r in per_index.items():
-        if not (r.get("strong") and r.get("is_retracted")):
+        if not (r.get("found") and r.get("is_retracted")):
             continue
         what = "; ".join(
             " ".join(filter(None, [n["type"], n["date"], n["doi"] and f"(notice {n['doi']})"]))
@@ -201,27 +256,28 @@ def retraction_notes(per_index: dict) -> list[str]:
 
 
 def classify(paper: dict, per_index: dict, year_tolerance: int) -> dict:
-    found_in = [name for name, r in per_index.items() if r.get("found")]
-    # Only confident same-paper matches can trigger a metadata-conflict downgrade.
-    doi_conflict = any(
-        r.get("doi_state") == "conflict" and r.get("strong") for r in per_index.values()
-    )
+    found = {name: r for name, r in per_index.items() if r.get("found")}
+    # A record reached through the pool's own DOI outranks title matches, which
+    # may be a reprint or another edition with its own DOI and year.
+    trusted = [r for r in found.values() if r["via"] == "doi"] or list(found.values())
+    doi_conflict = any(r.get("doi_state") == "conflict" for r in trusted)
 
     year = paper.get("year")
     year_conflict = False
     if year is not None:
-        for r in per_index.values():
+        for r in trusted:
             my = r.get("matched_year")
-            if r.get("strong") and my is not None and abs(int(my) - int(year)) > year_tolerance:
+            if my is not None and abs(int(my) - int(year)) > year_tolerance:
                 year_conflict = True
 
     notes = []
     if doi_conflict:
         confidence = "conflict"
         notes.append("DOI in pool disagrees with external index — verify this record")
-    elif not found_in:
+    elif not found:
         confidence = "low"
-        notes.append("not found in Crossref or OpenAlex — possible phantom citation")
+        notes.append(f"not found in {', '.join(per_index) or 'any index (none reachable)'} "
+                     "— possible phantom citation")
     elif year_conflict:
         confidence = "medium"
         notes.append("corroborated, but publication year disagrees beyond tolerance")
@@ -234,7 +290,7 @@ def classify(paper: dict, per_index: dict, year_tolerance: int) -> dict:
     return {
         "confidence": confidence,
         "retracted": bool(retracted),
-        "indices_found": found_in,
+        "indices_found": list(found),
         "doi_conflict": doi_conflict,
         "year_conflict": year_conflict,
         "per_index": per_index,
@@ -254,11 +310,11 @@ def main() -> int:
     p.add_argument("--indices", default="crossref,openalex",
                    help="Comma-separated external indices to check (default both)")
     p.add_argument("--threshold", type=int, default=70,
-                   help="Levenshtein title-match threshold for corroboration "
+                   help="Title-match threshold for a record found by DOI or arXiv id "
                         "(default 70, matches S2 gate)")
     p.add_argument("--strong-threshold", type=int, default=90,
-                   help="Stricter title-match threshold before an external record's "
-                        "year/DOI is trusted for a conflict downgrade (default 90)")
+                   help="Title-match threshold for a record found by title search "
+                        "alone (default 90)")
     p.add_argument("--year-tolerance", type=int, default=1,
                    help="Allowed |year| difference before flagging (default 1)")
     p.add_argument("--limit", type=int, default=5, help="Max hits per title search")
@@ -286,6 +342,7 @@ def main() -> int:
         return 2
 
     disabled: set[str] = set()
+    s2_used = False
     summary = {"high": 0, "medium": 0, "low": 0, "conflict": 0}
     flagged = []
 
@@ -302,6 +359,18 @@ def main() -> int:
                       file=sys.stderr)
                 continue
             per_index[name] = res
+
+        # Crossref does not register arXiv papers and OpenAlex can miss them.
+        if (arxiv_id(paper) and S2 not in disabled
+                and not any(r["found"] for r in per_index.values())):
+            res = check_semantic_scholar(paper, args.threshold, args.limit)
+            if res["available"]:
+                per_index[S2] = res
+                s2_used = True
+            else:
+                disabled.add(S2)
+                print("WARN: Semantic Scholar unreachable — arXiv papers missing from the other "
+                      "indices stay unconfirmed.", file=sys.stderr)
 
         verdict = classify(paper, per_index, args.year_tolerance)
         summary[verdict["confidence"]] += 1
@@ -323,7 +392,7 @@ def main() -> int:
     retracted_count = sum(f_["retracted"] for f_ in flagged)
     report = {
         "total_papers": len(papers),
-        "indices_checked": [x for x in requested if x not in disabled],
+        "indices_checked": [x for x in requested + [S2] * s2_used if x not in disabled],
         "indices_unavailable": sorted(disabled),
         "summary": summary,
         "retracted_count": retracted_count,

@@ -114,8 +114,10 @@ and writes `cross_verification_report.json`, but never deletes citations — the
 host agent reviews the `low` and `conflict` tiers and decides. It also sets
 `retracted: true` on papers that either index reports as retracted or withdrawn.
 
-Matching reuses the same Levenshtein title threshold as Rule 1 (`> 70`); a DOI
-present in the pool is looked up exactly first, falling back to title search.
+A DOI present in the pool is looked up exactly first and its title must fit
+(`> 70`, as in Rule 1). If the index lacks the DOI, a title search hit must score
+`>= 90`. arXiv papers found in neither index are confirmed in Semantic Scholar by
+arXiv id and title.
 
 ⚠️ `low` means "could not corroborate," not "fabricated": arXiv-only preprints
 without a DOI are a common benign cause. See `cross-index-verification.md` for

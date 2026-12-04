@@ -319,9 +319,10 @@ Review the `low` and `conflict` tiers in the report:
 
 - `high` — corroborated by ≥1 external index → keep.
 - `medium` — corroborated but year disagrees → keep, spot-check the year.
-- `low` — not found in Crossref or OpenAlex → **review by hand**. Note that
-  arXiv-only preprints (no DOI) are a common benign cause; `low` means
-  "could not corroborate," not "fabricated." S2 already confirmed it exists.
+- `low` — not found in Crossref or OpenAlex, nor (for arXiv papers) in a live
+  Semantic Scholar lookup → **review by hand**. `low` means "could not
+  corroborate," not "fabricated." If `indices_unavailable` lists
+  `semanticscholar`, set `SEMANTIC_SCHOLAR_API_KEY` and rerun first.
 - `conflict` — pool DOI disagrees with the external DOI → likely wrong record.
 
 Also act on every entry with `"retracted": true`, whatever its tier (a retracted

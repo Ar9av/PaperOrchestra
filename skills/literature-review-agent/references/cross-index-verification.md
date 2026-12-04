@@ -53,27 +53,30 @@ paper, and a summary report to `workspace/cross_verification_report.json`:
 |---|---|---|
 | `high` | Corroborated by ≥1 external index, no metadata conflicts | keep |
 | `medium` | Corroborated, but publication year disagrees beyond `--year-tolerance` | keep; spot-check the year used in prose |
-| `low` | Not found in Crossref **or** OpenAlex | **review** — see false-positive note below |
+| `low` | Not found in any index | **review** — see false-positive note below |
 | `conflict` | A DOI in the pool disagrees with the external index's DOI | **review** — likely wrong record |
 
-Two thresholds keep the tiers honest:
+A paper counts as corroborated only on a real match:
 
-- **Corroboration** uses the lenient `> 70` (`--threshold`, same as the S2
-  gate): "an entry like this exists in the index."
-- **Conflict downgrades** (`medium`/`conflict`) require a strict `>= 90`
-  (`--strong-threshold`) or an exact DOI hit before an external record's year
-  or DOI is trusted. This stops a noisy near-title hit — a *different* paper
-  with a similar name — from polluting the metadata checks and falsely
-  downgrading a correctly-matched paper.
+- **By DOI** — the pool DOI resolves in the index *and* the record's title fits
+  the cited one (`> 70`, `--threshold`, or the same title without its subtitle).
+  An arXiv paper with no DOI in the pool is looked up by its arXiv DOI.
+- **By title** — when the index does not have the DOI, or the DOI belongs to a
+  different paper, a title search hit must score `>= 90` (`--strong-threshold`).
+  Title search always returns the nearest papers it has, and invented titles
+  routinely score 70–88 against real ones, so a lenient match proves nothing.
+- **By arXiv id** — an arXiv paper found in neither index is looked up live in
+  Semantic Scholar; the arXiv id and the title must both match. A `paperId`
+  stored in the pool is not evidence by itself.
 
-A DOI present in the pool is looked up exactly first; only on a miss does the
-script fall back to title search.
+A record reached by DOI outranks title matches when years or DOIs disagree. An
+arXiv DOI against a published version's DOI is not a conflict.
 
 ## Retracted papers
 
 Retraction is a separate `retracted` boolean, not a confidence tier: a retracted
 paper exists, so it normally corroborates as `high`. It is set when either index
-reports it on a strong match (exact DOI, or title `>= --strong-threshold`):
+reports it on a real match (as defined above):
 
 - **OpenAlex** — `is_retracted` on the work.
 - **Crossref** — a `retraction`, `withdrawal` or `removal` entry in `updated-by`,
@@ -98,13 +101,14 @@ Exit codes: `0` all corroborated · `1` flags present or an index unavailable
 
 ## Known false positive: arXiv-only preprints
 
-Crossref does not index most arXiv preprints (they have no Crossref DOI), and
-OpenAlex title search may not rank an arXiv-only work in its top hits. A
-legitimate, S2-verified preprint (e.g. *Proximal Policy Optimization
-Algorithms*, arXiv:1707.06347) can therefore land in the `low` tier.
+Crossref does not index most arXiv preprints, and OpenAlex title search may not
+rank an arXiv-only work in its top hits. The Semantic Scholar lookup covers most
+of these, but it needs an arXiv id in the pool record (`externalIds.ArXiv` or an
+arXiv DOI) and is rate-limited without `SEMANTIC_SCHOLAR_API_KEY`. If it is
+unreachable, the report lists `semanticscholar` in `indices_unavailable` and a
+legitimate preprint can land in the `low` tier. Set the key and rerun.
 
-**`low` means "could not corroborate," not "fabricated."** S2 already confirmed
-the record exists. Treat `low`/`conflict` as a prompt to look closer:
+**`low` means "could not corroborate," not "fabricated."** Treat `low`/`conflict` as a prompt to look closer:
 - If the paper is a well-known arXiv preprint you recognize → keep it.
 - If you cannot find it anywhere by hand → drop it from the pool and re-run
   `dedupe_by_id.py` onward.

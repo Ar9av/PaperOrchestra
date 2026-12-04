@@ -156,8 +156,9 @@ def lookup_doi(doi: str) -> dict:
     if mailto:
         url += f"?mailto={urllib.parse.quote(mailto)}"
     resp = _get(url)
-    msg = resp.get("message")
-    data = [_normalize_work(msg)] if msg else []
+    msg = resp.get("message") or {}
+    # _get() turns a 404 into an empty result list, which is not a work.
+    data = [_normalize_work(msg)] if msg.get("DOI") else []
     return {"raw": resp, "data": data}
 
 
