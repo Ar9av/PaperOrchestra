@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **`keenable_search.py --objective`** (literature-review-agent) — optional goal text forwarded to the Keenable Search API (`objective`), sent only when non-blank and cut to 1,000 characters; the request is unchanged without it. Covered by `test_keenable_search.py`.
+
 - **`pdf_preflight.py`** (paper-orchestra) — measures the compiled PDF: main-body pages against the venue limit (read from `conference_guidelines.md` or `--page-limit`), undefined references and citations, and overfull hboxes. Exits 1 on failure. Runs in Step 6 and after every compile in content refinement, where failures become weaknesses for the next revision and hold off the plateau/target-met halts.
 
 - **Retraction check** (literature-review-agent) — `openalex_client.py` keeps `is_retracted`, `crossref_client.py` keeps retraction/withdrawal/removal notices from `updated-by`, and `cross_verify.py` flags retracted citations (`retracted`, `retracted_count`) independently of the confidence tier.
