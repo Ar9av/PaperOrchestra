@@ -156,6 +156,14 @@ Output is a normalized candidate list ready to merge into
 `raw_candidates.json`. Phase 2 verification (Semantic Scholar fuzzy match,
 cutoff, dedup) is unchanged.
 
+`keenable_search.py` also accepts `--objective "..."` (strongly encouraged: fill
+it in): two or three natural sentences you write about what this search is for
+(the facts a useful page would state, the source types that count, what is
+already established). Keenable uses it to rank results; it is sent only when given and
+cut to 1,000 characters. Do not put confidential details in it. Without
+`--objective` the request is unchanged. Run `keenable_search.py --help` for the
+full guidance.
+
 #### Optional: Serply as a Phase 1 backend
 
 If your host has no native web search, OR you want real Google results
