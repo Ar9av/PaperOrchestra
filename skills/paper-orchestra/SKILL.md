@@ -141,6 +141,8 @@ concurrent calls; Cursor's parallel agents; Antigravity's worker pool), spawn
 - Sub-task A: load `skills/plotting-agent/SKILL.md`, execute the plotting plan,
   produce `workspace/figures/<figure_id>.png` for every entry, plus
   `workspace/figures/captions.json`.
+  Figures are not done until each one has been viewed and recorded in
+  `workspace/figures/inspection.json`.
 - Sub-task B: load `skills/literature-review-agent/SKILL.md`, execute the
   research strategy, produce `workspace/drafts/intro_relwork.tex` and
   `workspace/refs.bib`.

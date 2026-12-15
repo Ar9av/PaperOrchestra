@@ -9,8 +9,11 @@ labeled inputs and outputs.
 
 ## Tools
 
-- **matplotlib patches** — best for hand-controlled layouts (boxes-and-arrows
-  with exact positioning, labels, and group rectangles). No external deps.
+- **`render_diagram.py`** — grid placement, orthogonal arrows, measured text
+  (matplotlib; no external deps). The default for the fallback path.
+- **matplotlib patches** — only for what the helper cannot express (grouped
+  sub-system rectangles, curved flows). Then you own the layout: follow the
+  anti-patterns below and view the result.
 - **graphviz** — best for DAGs where layout doesn't matter; requires the
   `graphviz` Python binding and the `dot` system binary. Use only if the
   diagram is purely topological.
@@ -18,74 +21,102 @@ labeled inputs and outputs.
 This skill defaults to matplotlib because it ships in `requirements.txt` and
 needs no system binary.
 
+## Style convention
+
+The default look is quiet, so it holds up at column width and in greyscale
+print:
+
+- white boxes, thin black outline, small corner radius
+- a **bold title** line and a second line of **grey detail** in each box
+- a sans-serif face for diagram text
+- black arrows with small open heads
+- **one accent colour**, used for the single box the paper is about
+
+Colour must carry information the labels do not. Five tints for five kinds of
+box carry none, so the per-kind palette is opt-in (`"style": "palette"`).
+
+![Worked example](example-diagram.png)
+
 ## Block diagram pattern (boxes + arrows)
 
-```python
-import matplotlib.pyplot as plt
-from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
-from matplotlib.lines import Line2D
+Do not type coordinates. Describe the grid and the edges and let
+`scripts/render_diagram.py` place, route, wrap and measure. The example above
+is this spec (`references/example-diagram.json`):
 
-# 16:9 frame
-fig, ax = plt.subplots(figsize=(7.0, 3.94))
-ax.set_xlim(0, 10); ax.set_ylim(0, 6)
-ax.axis('off')
-
-PALETTE = {
-    'input':   '#cfe2f3',
-    'agent':   '#9fc5e8',
-    'output':  '#b6d7a8',
-    'control': '#ead1dc',
-    'border':  '#2060cc',
+```json
+{
+  "aspect_ratio": "21:9",
+  "style": "plain",
+  "include_width_in": 7.0,
+  "nodes": [
+    {"id": "idea",     "col": 0, "row": 0, "title": "Idea",       "detail": "idea.md"},
+    {"id": "log",      "col": 0, "row": 1, "title": "Exp. log",   "detail": "experimental_log.md"},
+    {"id": "template", "col": 0, "row": 2, "title": "Template",   "detail": "LaTeX + guidelines"},
+    {"id": "outline",  "col": 1, "row": 1, "title": "Outline",    "detail": "outline.json"},
+    {"id": "plotting", "col": 2, "row": 0, "title": "Plotting",   "detail": "figures + captions"},
+    {"id": "lit",      "col": 2, "row": 2, "title": "Literature", "detail": "verified refs.bib"},
+    {"id": "writer",   "col": 2, "row": 1, "title": "Writer",     "detail": "one call, paper.tex"},
+    {"id": "refine",   "col": 3, "row": 1, "title": "Refinement", "detail": "review, revise, gate", "accent": true},
+    {"id": "paper",    "col": 3, "row": 2, "title": "Paper",      "detail": "paper.pdf"}
+  ],
+  "edges": [
+    {"from": "idea.right",     "to": "outline.left"},
+    {"from": "log.right",      "to": "outline.left"},
+    {"from": "template.right", "to": "outline.left"},
+    {"from": "outline.right",  "to": "plotting.left"},
+    {"from": "outline.right",  "to": "writer.left"},
+    {"from": "outline.right",  "to": "lit.left"},
+    {"from": "plotting.bottom","to": "writer.top"},
+    {"from": "lit.top",        "to": "writer.bottom"},
+    {"from": "writer.right",   "to": "refine.left", "label": "draft"},
+    {"from": "refine.bottom",  "to": "paper.top"}
+  ]
 }
-
-def box(x, y, w, h, text, color):
-    bb = FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.06,rounding_size=0.15",
-                        ec=PALETTE['border'], fc=color, lw=0.8)
-    ax.add_patch(bb)
-    ax.text(x + w/2, y + h/2, text, ha='center', va='center',
-            fontsize=8, fontweight='bold')
-
-def arrow(x1, y1, x2, y2):
-    a = FancyArrowPatch((x1, y1), (x2, y2),
-                        arrowstyle='->', mutation_scale=10,
-                        color=PALETTE['border'], lw=0.9)
-    ax.add_patch(a)
-
-# Inputs (left column)
-box(0.2, 4.8, 1.6, 0.7, "Idea (I)",            PALETTE['input'])
-box(0.2, 3.6, 1.6, 0.7, "Exp Log (E)",         PALETTE['input'])
-box(0.2, 2.4, 1.6, 0.7, "Template (T)",        PALETTE['input'])
-box(0.2, 1.2, 1.6, 0.7, "Guidelines (G)",      PALETTE['input'])
-
-# Agents (middle)
-box(2.6, 3.6, 1.8, 1.0, "Outline\nAgent",      PALETTE['agent'])
-box(5.0, 4.8, 1.8, 0.9, "Plotting\nAgent",     PALETTE['agent'])
-box(5.0, 3.0, 1.8, 0.9, "Lit Review\nAgent",   PALETTE['agent'])
-box(5.0, 1.2, 1.8, 0.9, "Section\nWriter",     PALETTE['agent'])
-box(7.5, 2.4, 2.0, 1.6, "Refinement\nAgent",   PALETTE['control'])
-
-# Output
-box(7.5, 0.4, 2.0, 0.9, "paper.tex\n+ paper.pdf", PALETTE['output'])
-
-# Arrows
-for y_in in (5.15, 3.95, 2.75, 1.55):
-    arrow(1.8, y_in, 2.6, 4.1)
-arrow(4.4, 4.1, 5.0, 5.25)
-arrow(4.4, 4.1, 5.0, 3.45)
-arrow(4.4, 4.1, 5.0, 1.65)
-for y in (5.25, 3.45, 1.65):
-    arrow(6.8, y, 7.5, 3.2)
-arrow(8.5, 2.4, 8.5, 1.3)
-
-fig.savefig(out_path, dpi=300, bbox_inches='tight', pad_inches=0.05)
-plt.close()
 ```
+
+- **Grid placement.** A node takes `col`, `row` and optional `colspan` /
+  `rowspan`. Column widths and gutters are computed, so boxes in a column share
+  edges and a gutter is as wide as the label that sits in it.
+- **Title and detail.** `title` is drawn bold, `detail` in grey below it; the
+  pair is centred vertically. `label` is a synonym for `title`.
+- **Accent.** `"accent": true` on at most one node; a second one warns.
+- **Ports and orthogonal arrows.** An endpoint is `id.side` (`left`, `right`,
+  `top`, `bottom`). Arrows are horizontal or vertical only. Boxes that face
+  each other and overlap get a straight arrow; otherwise a Z route, one elbow
+  when a horizontal side meets a vertical one (`a.right` to `b.top`), and a
+  U-shaped loop-back for the same side to the same side (`refine.top` to
+  `writer.top`). Edges sharing a side are spread along it.
+- **Labels live in gutters.** An edge label is centred above a horizontal arrow
+  (or beside a vertical one), wrapped to the gutter width, and widens the gutter
+  if it needs room.
+- **Text is measured.** Wrapped text is measured with the figure's own renderer
+  against its box. A box grows to fit; a word wider than the box, an arrow that
+  would pass through a box or a label, or two labels that touch makes the script
+  exit 1 with `REFUSED` and write nothing. Fix the spec (other sides, another
+  column, shorter text) and re-run.
+
+```bash
+python skills/plotting-agent/scripts/render_diagram.py \
+    --spec diagram_spec.json --out workspace/figures/<figure_id>.png
+```
+
+It also writes `workspace/figures/<figure_id>.layout.json` (pixel boxes of every
+box, text item and arrow segment) which `figure_lint.py` re-checks. Set
+`include_width_in` to the width the paper includes the figure at, so the lint
+can warn about text that would print under 6 pt. Text is 8 pt / 7 pt at the
+figure's own width: a 7in figure included at 3.4in prints at about 4 pt.
+
+A route is refused when it cannot be drawn orthogonally without crossing
+something. Typical fixes: move one box a column over so a straight arrow has a
+clear path, route `a.bottom` to `b.top` instead of `right` to `left`, or put a
+long skip-over edge on a loop-back.
 
 ## Pipeline / flowchart pattern (linear with branches)
 
-Same primitives, just arranged left-to-right with `arrow(x1, y1, x2, y2)`
-between successive boxes. For parallel branches (Steps 2 ∥ 3 in
-PaperOrchestra), draw two parallel rows with a fork-and-join.
+Same spec, one row of nodes left to right with an edge between successive
+nodes. For parallel branches (Steps 2 ∥ 3 in PaperOrchestra), give each branch
+its own row and fork and join with `right`/`left` edges, as `plotting` and
+`lit` do in the example.
 
 ## Algorithm-as-graph pattern
 
@@ -109,6 +140,13 @@ g.render(out_path.replace('.png', ''), cleanup=True)
 
 - Never use clip-art icons or emoji.
 - Never use color as the *only* signal (always pair with shape or label).
-- Never let arrows cross labels — re-route around.
+- Never use more than one accent colour.
+- Never use tinted fills that encode nothing (five kinds, five tints, same
+  meaning as the label).
+- Never let arrows cross labels or boxes. The helper refuses to save one; if
+  you hand-write patches, route with horizontal and vertical segments only and
+  put labels in the gutter.
+- Never draw diagonal arrows between hand-typed coordinates.
+- Never let text touch or leave its box outline.
 - Never use a bitmap background.
 - Always `axis('off')` for diagrams; no spines, no ticks, no grid.

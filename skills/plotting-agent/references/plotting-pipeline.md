@@ -47,7 +47,9 @@ and matplotlib.
                          │
                          ▼
        ┌──────────────────────────────────────────────────┐
-       │  STAGE 4 — VLM critique loop  (skip if no vision) │
+       │  STAGE 4 — Inspect + critique loop                │
+       │  (fallback path: required; see                    │
+       │   figure-inspection.md, record inspection.json)   │
        │  for iter in 1..3:                                │
        │      load PNG as multimodal input to your LLM     │
        │      critique against `objective` field           │

@@ -27,6 +27,10 @@ finally caption.
 - `workspace/figures/<figure_id>.png` — one PNG per `plotting_plan` entry
   (300 DPI, sized to the requested aspect ratio)
 - `workspace/figures/captions.json` — `{figure_id: caption_text}` map
+- `workspace/figures/inspection.json` — which figures were viewed, and the
+  rounds of fixes (see `references/figure-inspection.md`)
+- `workspace/figures/<figure_id>.layout.json` — for diagrams from
+  `render_diagram.py`: pixel boxes of every box, text item and arrow segment
 
 ## Workflow
 
@@ -81,7 +85,21 @@ finally caption.
    correct pixel size from `aspect-ratios.md`, save at 300 DPI, and call
    `plt.close()` after `savefig`.
 
-5. **VLM critique loop (optional, only if your host has vision)**:
+5. **Inspect the render (required on the matplotlib fallback path)**: open
+   every PNG you just wrote with your image-reading tool and check it against
+   `references/figure-inspection.md` (no arrow crosses a box or label, no two
+   labels touch, text inside its box, legend covers nothing, axis labels not
+   clipped, legible at inclusion width). Fix and re-render until it passes, at
+   most three rounds, and record each round in `workspace/figures/inspection.json`
+   (figure id, round, what was fixed). If your host cannot read images, record
+   `"inspected": false` for that figure; `figure_lint.py` will WARN and the final
+   report must say the figure was never looked at. Figures are not done until each
+   one has been viewed.
+
+   On the PaperBanana path its Critic loop is the inspection; record those
+   figures as described in `figure-inspection.md`.
+
+   **VLM critique against the objective (optional, only if your host has vision)**:
    - Reload the rendered PNG as a multimodal input to your LLM.
    - Critique it against the figure's `objective` from the outline. Look for:
      visual artifacts, mislabeled axes, illegible text, color clashes,
@@ -91,8 +109,8 @@ finally caption.
    - This is the closed-loop refinement step the paper inherits from
      PaperBanana. See `references/plotting-pipeline.md` for the full loop
      description.
-   - **If your host has no vision input, skip this step entirely.** The
-     figure will still render correctly, just without iterative refinement.
+   - **If your host has no vision input, skip this critique.** The inspection
+     above is still recorded, as `"inspected": false`.
 
 6. **Generate the caption** using the verbatim Caption Generation prompt at
    `references/caption-prompt.md`. Inputs to the caption prompt:
@@ -124,8 +142,14 @@ python skills/plotting-agent/scripts/render_diagram.py \
     --out workspace/figures/<figure_id>.png
 ```
 
-handles the simple cases (boxes-and-arrows). For complex Fig-1-style
-overview diagrams, write matplotlib patches code yourself.
+places nodes on a grid (`col`, `row`), routes arrows horizontally and
+vertically between named sides (`"from": "sealer.right"`), puts edge labels in
+the gutters, and measures all text against its box. Its default style is black
+on white with a bold title and grey detail line per box and at most one accent
+colour. It refuses to save a figure whose text leaves its box or whose arrow
+crosses a box or label, and writes a `.layout.json` sidecar for the lint. For
+what the helper cannot express, write matplotlib patches yourself and follow
+the anti-patterns in `references/diagram-patterns.md`.
 
 ## Hard rules
 
@@ -160,8 +184,23 @@ python skills/plotting-agent/scripts/figure_lint.py \
 ERRORs: a rendered figure with no caption, a caption with no file, an empty
 caption, a raster too small to print. WARNs: resolution under ~300 DPI at
 single-column width, aspect ratios past 4:1, captions that number themselves
-(`Figure 3: ...`), captions under eight words, and a figure set with no
-architecture/pipeline/overview figure in it.
+(`Figure 3: ...`), captions under eight words, a figure set with no
+architecture/pipeline/overview figure in it, and any figure that was never
+viewed (`not-inspected`: no entry in `inspection.json`, or `"inspected": false`).
+
+Inside a diagram, when `<figure_id>.layout.json` exists, the lint also checks
+(each finding names the two items involved):
+
+| Code | Severity | Condition |
+|---|---|---|
+| `text-overflows-box` | ERROR | a text item extends past the box that owns it |
+| `arrow-crosses-box` | ERROR | an arrow segment passes through a box that is not its source or target |
+| `arrow-crosses-text` | ERROR | an arrow segment passes through a text item |
+| `labels-overlap` | ERROR | two text items intersect |
+| `label-overlaps-box` | ERROR | an edge label sits on a box |
+| `diagonal-arrow` | WARN | a segment is neither horizontal nor vertical |
+| `text-too-small` | WARN | text prints under 6 pt at the width the paper includes the figure (`--paper` supplies it; else the sidecar's `include_width_in`) |
+| `multiple-accents` | WARN | more than one box carries the accent colour |
 
 PNG geometry is read from the IHDR and pHYs chunks directly — no imaging
 library, consistent with the repo's deterministic-helpers-only rule.
@@ -194,9 +233,11 @@ have no pre-existing counterpart.
 - `references/plotting-pipeline.md` — the full few-shot → render → critique → caption loop
 - `references/chart-patterns.md` — matplotlib style + chart type recipes
 - `references/diagram-patterns.md` — conceptual diagram recipes
+- `references/figure-inspection.md` — the look-at-the-render checklist and `inspection.json` format
+- `references/example-diagram.json` / `.png` — the worked diagram spec and its render
 - `references/aspect-ratios.md` — pixel targets for each of the 12 allowed ratios at 300 DPI
 - `references/paperbanana-cookbook.md` — **NEW** PaperBanana setup, usage, cost notes, attribution
 - `scripts/render_matplotlib.py` — render a JSON plot spec → PNG (matplotlib fallback)
-- `scripts/render_diagram.py` — render a JSON diagram spec → PNG (matplotlib fallback)
+- `scripts/render_diagram.py` — grid + orthogonal-arrow diagram renderer, writes the `.layout.json` sidecar (matplotlib fallback)
 - `scripts/paperbanana_render.py` — **NEW** PaperBanana backbone wrapper (reads `PAPERBANANA_PATH` from env)
-- `scripts/figure_lint.py` — **NEW** resolution / aspect / caption-coverage gate; `--paper` cross-checks `\includegraphics`
+- `scripts/figure_lint.py` — resolution / aspect / caption-coverage gate, diagram layout checks, inspection record; `--paper` cross-checks `\includegraphics`

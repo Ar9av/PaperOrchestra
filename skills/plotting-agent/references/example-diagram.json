@@ -1,0 +1,28 @@
+{
+  "aspect_ratio": "21:9",
+  "style": "plain",
+  "include_width_in": 7.0,
+  "nodes": [
+    {"id": "idea",     "col": 0, "row": 0, "title": "Idea",       "detail": "idea.md"},
+    {"id": "log",      "col": 0, "row": 1, "title": "Exp. log",   "detail": "experimental_log.md"},
+    {"id": "template", "col": 0, "row": 2, "title": "Template",   "detail": "LaTeX + guidelines"},
+    {"id": "outline",  "col": 1, "row": 1, "title": "Outline",    "detail": "outline.json"},
+    {"id": "plotting", "col": 2, "row": 0, "title": "Plotting",   "detail": "figures + captions"},
+    {"id": "lit",      "col": 2, "row": 2, "title": "Literature", "detail": "verified refs.bib"},
+    {"id": "writer",   "col": 2, "row": 1, "title": "Writer",     "detail": "one call, paper.tex"},
+    {"id": "refine",   "col": 3, "row": 1, "title": "Refinement", "detail": "review, revise, gate", "accent": true},
+    {"id": "paper",    "col": 3, "row": 2, "title": "Paper",      "detail": "paper.pdf"}
+  ],
+  "edges": [
+    {"from": "idea.right",     "to": "outline.left"},
+    {"from": "log.right",      "to": "outline.left"},
+    {"from": "template.right", "to": "outline.left"},
+    {"from": "outline.right",  "to": "plotting.left"},
+    {"from": "outline.right",  "to": "writer.left"},
+    {"from": "outline.right",  "to": "lit.left"},
+    {"from": "plotting.bottom","to": "writer.top"},
+    {"from": "lit.top",        "to": "writer.bottom"},
+    {"from": "writer.right",   "to": "refine.left", "label": "draft"},
+    {"from": "refine.bottom",  "to": "paper.top"}
+  ]
+}
